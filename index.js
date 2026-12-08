@@ -43,33 +43,39 @@ app.get('/audio/:id', (req, res) => {
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
-app.get('/stream/:id', (req, res) => {
+app.get('/stream/:id', async (req, res) => {
   try {
     const id = req.params.id;
     const url = ['https:/', 'youtu.be', id].join('/');
 
+    // Saca el enlace directo de audio usando el cliente Android (sin bloqueo de bot)
+    const audioDirecto = await youtubedl(url, {
+      getUrl: true,
+      format: 'bestaudio[ext=m4a]/bestaudio',
+      extractorArgs: 'youtube:player_client=android',
+      noCheckCertificates: true,
+      noWarnings: true
+    });
+
+    const enlaceLimpio = audioDirecto.toString().trim().split('\n')[0];
+    const audioRes = await fetch(enlaceLimpio);
+
+    if (!audioRes.ok) throw new Error('Error descarga: ' + audioRes.status);
+
+    if (audioRes.headers.get('content-length')) {
+      res.setHeader('Content-Length', audioRes.headers.get('content-length'));
+    }
     res.setHeader('Content-Type', 'audio/mp4');
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const proceso = youtubedl.exec(url, {
-      format: 'bestaudio[ext=m4a]/bestaudio',
-      output: '-',
-      noCheckCertificates: true,
-      noWarnings: true,
-      addHeader: ['referer:youtube.com', 'user-agent:googlebot']
-    });
-
-    proceso.stdout.pipe(res);
-
-    proceso.stderr.on('data', (d) => console.log('yt-dlp:', d.toString()));
-    proceso.on('error', (err) => {
-      console.error('Error yt-dlp:', err.message);
-      if (!res.headersSent) res.status(500).send(err.message);
-    });
+    const { Readable } = require('stream');
+    Readable.fromWeb(audioRes.body).pipe(res);
   } catch (e) {
+    console.error('Error stream:', e.message);
     if (!res.headersSent) res.status(500).send(e.message);
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor yt-dlp DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor DSP Android-ytdlp activo en ' + PORT));
