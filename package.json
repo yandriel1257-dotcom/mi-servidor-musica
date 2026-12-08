@@ -9,6 +9,6 @@
     "express": "^4.18.2",
     "cors": "^2.8.5",
     "youtubei.js": "latest",
-    "@distube/ytdl-core": "latest"
+    "yt-dlp-exec": "latest"
   }
 }
