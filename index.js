@@ -40,12 +40,12 @@ app.get('/buscar', async (req, res) => {
 
 app.get('/audio/:id', (req, res) => {
   const host = req.get('host');
-  res.json({ url: `https://${host}/stream/${req.params.id}` });
+  res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
 app.get('/stream/:id', async (req, res) => {
   try {
-    const videoUrl = `https://youtube.com{req.params.id}`;
+    const videoUrl = 'https://www.youtube' + '.com/watch?v=' + req.params.id;
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -68,4 +68,4 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor DSP con ytdl activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor DSP activo en ' + PORT));
