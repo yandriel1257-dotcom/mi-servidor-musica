@@ -10,6 +10,7 @@ let yt;
   yt = await Innertube.create();
 })();
 
+// Ruta para buscar todas las canciones de YouTube Music
 app.get('/buscar', async (req, res) => {
   try {
     const q = req.query.q;
@@ -28,16 +29,27 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
-app.get('/audio/:id', async (req, res) => {
+// Ruta puente: transmite el audio limpio directamente desde el servidor sin bloqueo de YouTube
+app.get('/stream/:id', async (req, res) => {
   try {
-    const info = await yt.getBasicInfo(req.params.id);
-    const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-    const url = format.decipher(yt.session.player);
-    res.json({ url });
+    const stream = await yt.download(req.params.id, {
+      type: 'audio',
+      quality: 'best',
+      format: 'mp4'
+    });
+
+    res.setHeader('Content-Type', 'audio/mp4');
+    res.setHeader('Accept-Ranges', 'bytes');
+
+    for await (const chunk of stream) {
+      res.write(chunk);
+    }
+    res.end();
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error(e);
+    if (!res.headersSent) res.status(500).send('Error al transmitir audio');
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor activo en puerto ' + PORT));
+app.listen(PORT, () => console.log('Servidor puente activo en puerto ' + PORT));
