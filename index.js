@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const { Innertube } = require('youtubei.js');
+const youtubedl = require('yt-dlp-exec');
 
 const app = express();
 app.use(cors());
@@ -11,7 +12,6 @@ async function iniciarYT() {
 }
 iniciarYT();
 
-// 1. Buscador real de YouTube (Funciona al 100%)
 app.get('/buscar', async (req, res) => {
   try {
     await iniciarYT();
@@ -38,46 +38,38 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
-// 2. Entrega la ruta de nuestro puente a tu app DSP ELIAS
 app.get('/audio/:id', (req, res) => {
   const host = req.get('host');
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
-// 3. Puente limpio usando nodos públicos de Piped (evita el bloqueo de IP de Render)
-app.get('/stream/:id', async (req, res) => {
-  const id = req.params.id;
-  const servidoresPiped = [
-    'https://kavin.rocks',
-    'https://adminforge.de',
-    'https://projectsegfau.lt',
-    'https://projectsegfau.lt'
-  ];
+app.get('/stream/:id', (req, res) => {
+  try {
+    const id = req.params.id;
+    const url = ['https:/', 'youtu.be', id].join('/');
 
-  for (const srv of servidoresPiped) {
-    try {
-      const r = await fetch(srv + '/streams/' + id);
-      if (!r.ok) continue;
-      const data = await r.json();
-      const audio = data.audioStreams && data.audioStreams.find(a => a.mimeType && a.mimeType.includes('mp4')) || (data.audioStreams && data.audioStreams[0]);
+    res.setHeader('Content-Type', 'audio/mp4');
+    res.setHeader('Access-Control-Allow-Origin', '*');
 
-      if (audio && audio.url) {
-        const audioRes = await fetch(audio.url);
-        if (!audioRes.ok) continue;
+    const proceso = youtubedl.exec(url, {
+      format: 'bestaudio[ext=m4a]/bestaudio',
+      output: '-',
+      noCheckCertificates: true,
+      noWarnings: true,
+      addHeader: ['referer:youtube.com', 'user-agent:googlebot']
+    });
 
-        res.setHeader('Content-Type', audio.mimeType || 'audio/mp4');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        const { Readable } = require('stream');
-        Readable.fromWeb(audioRes.body).pipe(res);
-        return;
-      }
-    } catch (e) {
-      continue;
-    }
+    proceso.stdout.pipe(res);
+
+    proceso.stderr.on('data', (d) => console.log('yt-dlp:', d.toString()));
+    proceso.on('error', (err) => {
+      console.error('Error yt-dlp:', err.message);
+      if (!res.headersSent) res.status(500).send(err.message);
+    });
+  } catch (e) {
+    if (!res.headersSent) res.status(500).send(e.message);
   }
-
-  if (!res.headersSent) res.status(500).send('No se pudo obtener stream de audio');
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor DSP Multi-Puente activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor yt-dlp DSP activo en ' + PORT));
