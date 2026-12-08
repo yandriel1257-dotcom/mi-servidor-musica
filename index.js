@@ -1,14 +1,14 @@
 const express = require('express');
 const cors = require('cors');
 const { Innertube } = require('youtubei.js');
+const ytdl = require('@distube/ytdl-core');
 
 const app = express();
 app.use(cors());
 
-let ytSearch, ytAudio;
+let ytSearch;
 async function iniciarYT() {
   if (!ytSearch) ytSearch = await Innertube.create();
-  if (!ytAudio) ytAudio = await Innertube.create({ client_type: 'ANDROID' });
 }
 iniciarYT();
 
@@ -45,23 +45,27 @@ app.get('/audio/:id', (req, res) => {
 
 app.get('/stream/:id', async (req, res) => {
   try {
-    await iniciarYT();
-    const stream = await ytAudio.download(req.params.id, {
-      type: 'audio',
-      quality: 'best',
-      format: 'mp4'
-    });
-    res.setHeader('Content-Type', 'audio/mp4');
+    const videoUrl = `https://youtube.com{req.params.id}`;
+    res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    for await (const chunk of stream) {
-      res.write(chunk);
-    }
-    res.end();
+
+    const stream = ytdl(videoUrl, {
+      filter: 'audioonly',
+      quality: 'highestaudio',
+      highWaterMark: 1 << 25
+    });
+
+    stream.on('error', (err) => {
+      console.error('Error ytdl:', err.message);
+      if (!res.headersSent) res.status(500).send(err.message);
+    });
+
+    stream.pipe(res);
   } catch (e) {
     console.error('Error stream:', e.message);
-    if (!res.headersSent) res.status(500).send('Error al transmitir audio');
+    if (!res.headersSent) res.status(500).send(e.message);
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor Dual DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor DSP con ytdl activo en ' + PORT));
