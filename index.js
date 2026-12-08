@@ -5,16 +5,19 @@ const { Innertube } = require('youtubei.js');
 const app = express();
 app.use(cors());
 
-let yt;
-(async () => {
-  yt = await Innertube.create({ client_type: 'ANDROID' });
-})();
+let ytSearch, ytAudio;
+async function iniciarYT() {
+  if (!ytSearch) ytSearch = await Innertube.create();
+  if (!ytAudio) ytAudio = await Innertube.create({ client_type: 'ANDROID' });
+}
+iniciarYT();
 
 app.get('/buscar', async (req, res) => {
   try {
+    await iniciarYT();
     const q = req.query.q;
     if (!q) return res.json([]);
-    const search = await yt.music.search(q, { type: 'song' });
+    const search = await ytSearch.music.search(q, { type: 'song' });
     const canciones = search.results.map(item => ({
       id: item.id,
       titulo: item.title,
@@ -28,16 +31,15 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
-// 1. Tu app pide /audio/ID -> le entregamos el link de nuestro propio puente /stream/ID
 app.get('/audio/:id', (req, res) => {
   const host = req.get('host');
   res.json({ url: `https://${host}/stream/${req.params.id}` });
 });
 
-// 2. El puente descarga y transmite el audio limpio sin bloqueo de YouTube
 app.get('/stream/:id', async (req, res) => {
   try {
-    const stream = await yt.download(req.params.id, {
+    await iniciarYT();
+    const stream = await ytAudio.download(req.params.id, {
       type: 'audio',
       quality: 'best',
       format: 'mp4'
@@ -55,4 +57,4 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor Puente DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor Dual DSP activo en ' + PORT));
