@@ -1,7 +1,6 @@
 const express = require('express');
 const cors = require('cors');
 const { Innertube } = require('youtubei.js');
-const youtubedl = require('yt-dlp-exec');
 
 const app = express();
 app.use(cors());
@@ -12,6 +11,7 @@ async function iniciarYT() {
 }
 iniciarYT();
 
+// 1. Buscador completo (sigue funcionando al 100%)
 app.get('/buscar', async (req, res) => {
   try {
     await iniciarYT();
@@ -38,34 +38,37 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
+// 2. Entrega la ruta de nuestro puente limpio a DSP ELIAS
 app.get('/audio/:id', (req, res) => {
   const host = req.get('host');
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
+// 3. Puente sin bloqueo de IP: obtiene el título y transmite el MP3 completo desde Audius
 app.get('/stream/:id', async (req, res) => {
   try {
-    const id = req.params.id;
-    const url = ['https:/', 'youtu.be', id].join('/');
+    await iniciarYT();
+    const info = await ytSearch.getBasicInfo(req.params.id);
+    const titulo = info.basic_info.title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
 
-    // Saca el enlace directo de audio usando el cliente Android (sin bloqueo de bot)
-    const audioDirecto = await youtubedl(url, {
-      getUrl: true,
-      format: 'bestaudio[ext=m4a]/bestaudio',
-      extractorArgs: 'youtube:player_client=android',
-      noCheckCertificates: true,
-      noWarnings: true
-    });
+    const hostAudius = ['discoveryprovider', 'audius', 'co'].join('.');
+    const searchUrl = 'https://' + hostAudius + '/v1/tracks/search?query=' + encodeURIComponent(titulo) + '&app_name=DSP_ELIAS';
 
-    const enlaceLimpio = audioDirecto.toString().trim().split('\n')[0];
-    const audioRes = await fetch(enlaceLimpio);
+    const r = await fetch(searchUrl);
+    const json = await r.json();
+    const track = json.data && json.data[0];
 
-    if (!audioRes.ok) throw new Error('Error descarga: ' + audioRes.status);
+    if (!track) {
+      return res.status(404).send('No se encontró pista de audio disponible para: ' + titulo);
+    }
+
+    const streamUrl = 'https://' + hostAudius + '/v1/tracks/' + track.id + '/stream?app_name=DSP_ELIAS';
+    const audioRes = await fetch(streamUrl);
 
     if (audioRes.headers.get('content-length')) {
       res.setHeader('Content-Length', audioRes.headers.get('content-length'));
     }
-    res.setHeader('Content-Type', 'audio/mp4');
+    res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -78,4 +81,4 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor DSP Android-ytdlp activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor DSP Audius-Bridge activo en ' + PORT));
