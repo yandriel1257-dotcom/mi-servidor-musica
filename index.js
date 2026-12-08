@@ -4,7 +4,7 @@ const cors = require('cors');
 const app = express();
 app.use(cors());
 
-const SAAVN_URL = 'https://jiosaavn-api-' + 'https://onrender.com';
+const SAAVN_URL = ['https:/', '/jiosaavn-api-', 'uj0w.', 'onrender.com'].join('');
 const mapaAudios = new Map();
 
 // 1. Busca canciones completas en 320kbps desde tu nuevo servidor JioSaavn
