@@ -1,80 +1,88 @@
 const express = require('express');
 const cors = require('cors');
-const scdl = require('soundcloud-downloader').default;
 
 const app = express();
 app.use(cors());
 
-// 1. Buscador filtrado: SOLO canciones completas (más de 1 minuto)
+const SAAVN_URL = 'https://jiosaavn-api-' + 'https://onrender.com';
+const mapaAudios = new Map();
+
+// 1. Busca canciones completas en 320kbps desde tu nuevo servidor JioSaavn
 app.get('/buscar', async (req, res) => {
   try {
     const q = req.query.q;
     if (!q) return res.json([]);
 
-    const resultados = await scdl.search({
-      query: q,
-      resourceType: 'tracks',
-      limit: 40
+    const r = await fetch(SAAVN_URL + '/api/search/songs?limit=25&query=' + encodeURIComponent(q));
+    const json = await r.json();
+    const lista = (json.data && json.data.results) || [];
+
+    const canciones = lista.map(song => {
+      const totalSeg = Number(song.duration || 0);
+      const min = Math.floor(totalSeg / 60);
+      const seg = String(totalSeg % 60).padStart(2, '0');
+
+      const mejorImg = song.image && song.image.length ? song.image[song.image.length - 1].url : '';
+      const mejorAudio = song.downloadUrl && song.downloadUrl.length ? song.downloadUrl[song.downloadUrl.length - 1].url : '';
+
+      if (mejorAudio) mapaAudios.set(song.id, mejorAudio);
+
+      const artistas = song.artists && song.artists.primary
+        ? song.artists.primary.map(a => a.name).join(', ')
+        : 'Artista';
+
+      return {
+        id: song.id,
+        titulo: song.name,
+        artista: artistas,
+        portada: mejorImg,
+        duracion: min + ':' + seg
+      };
     });
-
-    const canciones = (resultados.collection || [])
-      .filter(track => 
-        track.streamable && 
-        track.policy !== 'SNIP' && 
-        track.policy !== 'BLOCK' &&
-        (track.duration || 0) > 60000
-      )
-      .slice(0, 20)
-      .map(track => {
-        const totalSeg = Math.floor((track.duration || 0) / 1000);
-        const min = Math.floor(totalSeg / 60);
-        const seg = String(totalSeg % 60).padStart(2, '0');
-
-        return {
-          id: Buffer.from(track.permalink_url).toString('base64url'),
-          titulo: track.title,
-          artista: track.user ? track.user.username : 'SoundCloud',
-          portada: track.artwork_url ? track.artwork_url.replace('-large', '-t500x500') : '',
-          duracion: min + ':' + seg
-        };
-      });
 
     res.json(canciones);
   } catch (e) {
-    console.error('Error buscar SC:', e.message);
     res.status(500).json({ error: e.message });
   }
 });
 
-// 2. Entrega la ruta de nuestro puente a tu app DSP ELIAS
+// 2. Entrega la ruta de puente limpio a tu app DSP ELIAS
 app.get('/audio/:id', (req, res) => {
   const host = req.get('host');
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
-// 3. Descarga todos los fragmentos de la canción completa y los entrega enteros con Content-Length
+// 3. Transmite el archivo MP4/AAC completo de 320kbps con CORS abierto para el DSP 32-EQ
 app.get('/stream/:id', async (req, res) => {
   try {
-    const trackUrl = Buffer.from(req.params.id, 'base64url').toString('utf8');
-    const stream = await scdl.download(trackUrl);
+    const id = req.params.id;
+    let audioUrl = mapaAudios.get(id);
 
-    const chunks = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
+    if (!audioUrl) {
+      const r = await fetch(SAAVN_URL + '/api/songs/' + id);
+      const json = await r.json();
+      const song = json.data && json.data[0];
+      audioUrl = song && song.downloadUrl && song.downloadUrl.length
+        ? song.downloadUrl[song.downloadUrl.length - 1].url
+        : null;
     }
-    const audioCompleto = Buffer.concat(chunks);
 
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Content-Length', audioCompleto.length);
+    if (!audioUrl) return res.status(404).send('Audio no encontrado');
+
+    const audioRes = await fetch(audioUrl);
+    if (audioRes.headers.get('content-length')) {
+      res.setHeader('Content-Length', audioRes.headers.get('content-length'));
+    }
+    res.setHeader('Content-Type', 'audio/mp4');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    res.send(audioCompleto);
+    const { Readable } = require('stream');
+    Readable.fromWeb(audioRes.body).pipe(res);
   } catch (e) {
-    console.error('Error general SC:', e.message);
     if (!res.headersSent) res.status(500).send(e.message);
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor SoundCloud Full-Buffer DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor DSP 320kbps activo en ' + PORT));
