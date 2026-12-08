@@ -1,44 +1,38 @@
 const express = require('express');
 const cors = require('cors');
+const { Innertube } = require('youtubei.js');
 
 const app = express();
 app.use(cors());
 
-const SAAVN_URL = ['https:/', '/jiosaavn-api-', 'uj0w.', 'onrender.com'].join('');
-const mapaAudios = new Map();
+const NEW_API = ['https:/', '/yt-music-api-', '766k.', 'onrender.com'].join('');
 
-// 1. Busca canciones completas en 320kbps desde tu nuevo servidor JioSaavn
+let ytSearch;
+async function iniciarYT() {
+  if (!ytSearch) ytSearch = await Innertube.create();
+}
+iniciarYT();
+
+// 1. Buscador completo con TODAS las canciones reales de YouTube
 app.get('/buscar', async (req, res) => {
   try {
+    await iniciarYT();
     const q = req.query.q;
     if (!q) return res.json([]);
 
-    const r = await fetch(SAAVN_URL + '/api/search/songs?limit=25&query=' + encodeURIComponent(q));
-    const json = await r.json();
-    const lista = (json.data && json.data.results) || [];
+    const search = await ytSearch.search(q, { type: 'video' });
+    const lista = search.results || search.videos || [];
 
-    const canciones = lista.map(song => {
-      const totalSeg = Number(song.duration || 0);
-      const min = Math.floor(totalSeg / 60);
-      const seg = String(totalSeg % 60).padStart(2, '0');
-
-      const mejorImg = song.image && song.image.length ? song.image[song.image.length - 1].url : '';
-      const mejorAudio = song.downloadUrl && song.downloadUrl.length ? song.downloadUrl[song.downloadUrl.length - 1].url : '';
-
-      if (mejorAudio) mapaAudios.set(song.id, mejorAudio);
-
-      const artistas = song.artists && song.artists.primary
-        ? song.artists.primary.map(a => a.name).join(', ')
-        : 'Artista';
-
-      return {
-        id: song.id,
-        titulo: song.name,
-        artista: artistas,
-        portada: mejorImg,
-        duracion: min + ':' + seg
-      };
-    });
+    const canciones = lista
+      .filter(item => item.id && item.title)
+      .slice(0, 20)
+      .map(item => ({
+        id: item.id,
+        titulo: item.title.toString(),
+        artista: item.author ? item.author.name : 'YouTube Music',
+        portada: item.thumbnails && item.thumbnails[0] ? item.thumbnails[0].url : '',
+        duracion: item.duration ? item.duration.text : ''
+      }));
 
     res.json(canciones);
   } catch (e) {
@@ -46,43 +40,10 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
-// 2. Entrega la ruta de puente limpio a tu app DSP ELIAS
+// 2. Conecta tu app DSP ELIAS directamente a la ruta /stream/ de tu nuevo servidor
 app.get('/audio/:id', (req, res) => {
-  const host = req.get('host');
-  res.json({ url: 'https://' + host + '/stream/' + req.params.id });
-});
-
-// 3. Transmite el archivo MP4/AAC completo de 320kbps con CORS abierto para el DSP 32-EQ
-app.get('/stream/:id', async (req, res) => {
-  try {
-    const id = req.params.id;
-    let audioUrl = mapaAudios.get(id);
-
-    if (!audioUrl) {
-      const r = await fetch(SAAVN_URL + '/api/songs/' + id);
-      const json = await r.json();
-      const song = json.data && json.data[0];
-      audioUrl = song && song.downloadUrl && song.downloadUrl.length
-        ? song.downloadUrl[song.downloadUrl.length - 1].url
-        : null;
-    }
-
-    if (!audioUrl) return res.status(404).send('Audio no encontrado');
-
-    const audioRes = await fetch(audioUrl);
-    if (audioRes.headers.get('content-length')) {
-      res.setHeader('Content-Length', audioRes.headers.get('content-length'));
-    }
-    res.setHeader('Content-Type', 'audio/mp4');
-    res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    const { Readable } = require('stream');
-    Readable.fromWeb(audioRes.body).pipe(res);
-  } catch (e) {
-    if (!res.headersSent) res.status(500).send(e.message);
-  }
+  res.json({ url: NEW_API + '/stream/' + req.params.id });
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor DSP 320kbps activo en ' + PORT));
+app.listen(PORT, () => console.log('Puente DSP conectado a yt-music-api en ' + PORT));
