@@ -7,10 +7,9 @@ app.use(cors());
 
 let yt;
 (async () => {
-  yt = await Innertube.create();
+  yt = await Innertube.create({ client_type: 'ANDROID' });
 })();
 
-// Ruta para buscar todas las canciones de YouTube Music
 app.get('/buscar', async (req, res) => {
   try {
     const q = req.query.q;
@@ -29,27 +28,24 @@ app.get('/buscar', async (req, res) => {
   }
 });
 
-// Ruta puente: transmite el audio limpio directamente desde el servidor sin bloqueo de YouTube
-app.get('/stream/:id', async (req, res) => {
+// Puente directo compatible con /stream/:id y /audio/:id
+app.get(['/stream/:id', '/audio/:id'], async (req, res) => {
   try {
     const stream = await yt.download(req.params.id, {
       type: 'audio',
       quality: 'best',
       format: 'mp4'
     });
-
     res.setHeader('Content-Type', 'audio/mp4');
-    res.setHeader('Accept-Ranges', 'bytes');
-
     for await (const chunk of stream) {
       res.write(chunk);
     }
     res.end();
   } catch (e) {
-    console.error(e);
-    if (!res.headersSent) res.status(500).send('Error al transmitir audio');
+    console.error('Error stream:', e.message);
+    if (!res.headersSent) res.status(500).json({ error: e.message });
   }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor puente activo en puerto ' + PORT));
+app.listen(PORT, () => console.log('Servidor Android DSP activo en ' + PORT));
