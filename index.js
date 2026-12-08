@@ -5,7 +5,7 @@ const scdl = require('soundcloud-downloader').default;
 const app = express();
 app.use(cors());
 
-// 1. Buscador real en SoundCloud
+// 1. Buscador real en SoundCloud (ya funciona al 100%)
 app.get('/buscar', async (req, res) => {
   try {
     const q = req.query.q;
@@ -44,14 +44,20 @@ app.get('/audio/:id', (req, res) => {
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
-// 3. Transmisión directa del audio limpio de SoundCloud (con permisos CORS para el DSP)
+// 3. Transmisión directa compatible con pistas MP3 y HLS de SoundCloud
 app.get('/stream/:id', async (req, res) => {
   try {
     const trackUrl = Buffer.from(req.params.id, 'base64url').toString('utf8');
     res.setHeader('Content-Type', 'audio/mpeg');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const stream = await scdl.download(trackUrl);
+    let stream;
+    try {
+      stream = await scdl.downloadFormat(trackUrl, 'audio/mpeg');
+    } catch (errFormat) {
+      stream = await scdl.download(trackUrl);
+    }
+
     stream.on('error', (err) => {
       console.error('Error stream SC:', err.message);
       if (!res.headersSent) res.status(500).send(err.message);
@@ -65,4 +71,4 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor SoundCloud DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor SoundCloud Pro DSP activo en ' + PORT));
