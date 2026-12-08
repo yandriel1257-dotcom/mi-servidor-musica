@@ -17,14 +17,21 @@ app.get('/buscar', async (req, res) => {
     await iniciarYT();
     const q = req.query.q;
     if (!q) return res.json([]);
-    const search = await ytSearch.music.search(q, { type: 'song' });
-    const canciones = search.results.map(item => ({
-      id: item.id,
-      titulo: item.title,
-      artista: item.artists ? item.artists.map(a => a.name).join(', ') : 'Artista',
-      portada: item.thumbnails ? item.thumbnails[0].url : '',
-      duracion: item.duration ? item.duration.text : ''
-    }));
+
+    const search = await ytSearch.search(q, { type: 'video' });
+    const lista = search.results || search.videos || [];
+
+    const canciones = lista
+      .filter(item => item.id && item.title)
+      .slice(0, 20)
+      .map(item => ({
+        id: item.id,
+        titulo: item.title.toString(),
+        artista: item.author ? item.author.name : 'YouTube Music',
+        portada: item.thumbnails && item.thumbnails[0] ? item.thumbnails[0].url : '',
+        duracion: item.duration ? item.duration.text : ''
+      }));
+
     res.json(canciones);
   } catch (e) {
     res.status(500).json({ error: e.message });
