@@ -5,7 +5,7 @@ const scdl = require('soundcloud-downloader').default;
 const app = express();
 app.use(cors());
 
-// 1. Buscador real en SoundCloud (ya funciona al 100%)
+// 1. Buscador filtrado: SOLO canciones completas (más de 1 minuto)
 app.get('/buscar', async (req, res) => {
   try {
     const q = req.query.q;
@@ -14,22 +14,30 @@ app.get('/buscar', async (req, res) => {
     const resultados = await scdl.search({
       query: q,
       resourceType: 'tracks',
-      limit: 20
+      limit: 40
     });
 
-    const canciones = (resultados.collection || []).map(track => {
-      const totalSeg = Math.floor((track.duration || 0) / 1000);
-      const min = Math.floor(totalSeg / 60);
-      const seg = String(totalSeg % 60).padStart(2, '0');
+    const canciones = (resultados.collection || [])
+      .filter(track => 
+        track.streamable && 
+        track.policy !== 'SNIP' && 
+        track.policy !== 'BLOCK' &&
+        (track.duration || 0) > 60000
+      )
+      .slice(0, 20)
+      .map(track => {
+        const totalSeg = Math.floor((track.duration || 0) / 1000);
+        const min = Math.floor(totalSeg / 60);
+        const seg = String(totalSeg % 60).padStart(2, '0');
 
-      return {
-        id: Buffer.from(track.permalink_url).toString('base64url'),
-        titulo: track.title,
-        artista: track.user ? track.user.username : 'SoundCloud',
-        portada: track.artwork_url ? track.artwork_url.replace('-large', '-t500x500') : '',
-        duracion: min + ':' + seg
-      };
-    });
+        return {
+          id: Buffer.from(track.permalink_url).toString('base64url'),
+          titulo: track.title,
+          artista: track.user ? track.user.username : 'SoundCloud',
+          portada: track.artwork_url ? track.artwork_url.replace('-large', '-t500x500') : '',
+          duracion: min + ':' + seg
+        };
+      });
 
     res.json(canciones);
   } catch (e) {
@@ -44,26 +52,24 @@ app.get('/audio/:id', (req, res) => {
   res.json({ url: 'https://' + host + '/stream/' + req.params.id });
 });
 
-// 3. Transmisión directa compatible con pistas MP3 y HLS de SoundCloud
+// 3. Descarga todos los fragmentos de la canción completa y los entrega enteros con Content-Length
 app.get('/stream/:id', async (req, res) => {
   try {
     const trackUrl = Buffer.from(req.params.id, 'base64url').toString('utf8');
+    const stream = await scdl.download(trackUrl);
+
+    const chunks = [];
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+    }
+    const audioCompleto = Buffer.concat(chunks);
+
     res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', audioCompleto.length);
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    let stream;
-    try {
-      stream = await scdl.downloadFormat(trackUrl, 'audio/mpeg');
-    } catch (errFormat) {
-      stream = await scdl.download(trackUrl);
-    }
-
-    stream.on('error', (err) => {
-      console.error('Error stream SC:', err.message);
-      if (!res.headersSent) res.status(500).send(err.message);
-    });
-
-    stream.pipe(res);
+    res.send(audioCompleto);
   } catch (e) {
     console.error('Error general SC:', e.message);
     if (!res.headersSent) res.status(500).send(e.message);
@@ -71,4 +77,4 @@ app.get('/stream/:id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Servidor SoundCloud Pro DSP activo en ' + PORT));
+app.listen(PORT, () => console.log('Servidor SoundCloud Full-Buffer DSP activo en ' + PORT));
