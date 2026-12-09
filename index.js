@@ -11,15 +11,14 @@ const COOKIES_PATH = path.join(__dirname, 'cookies.txt');
 app.get('/stream/:id', async (req, res) => {
   try {
     const videoId = req.params.id;
-    const s = String.fromCharCode(47);
-    const url ='https://youtube.com' + s + 'watch?v=' + videoId;
+    const url = 'https://youtube.com' + videoId;
 
     const info = await ytdlp(url, {
       dumpSingleJson: true,
       noWarnings: true,
-      preferFreeFormats: true,
-      format: 'bestaudio[ext=m4a]/bestaudio',
-      cookies: COOKIES_PATH
+      format: 'bestaudio/best',
+      cookies: COOKIES_PATH,
+      extractorArgs: 'youtube:player-client=android,web'
     });
 
     if (info && info.url) {
