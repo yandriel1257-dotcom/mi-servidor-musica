@@ -18,7 +18,7 @@ def stream(video_id):
             'quiet': True,
             'no_warnings': True,
             'cookiefile': COOKIES_PATH,
-            'extractor_args': {'youtube': {'player_client': ['android', 'web']}}
+            'extractor_args': {'youtube': {'player_client': ['android', 'ios']}}
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
