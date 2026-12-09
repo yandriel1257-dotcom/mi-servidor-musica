@@ -11,7 +11,7 @@ const COOKIES_PATH = path.join(__dirname, 'cookies.txt');
 app.get('/stream/:id', async (req, res) => {
   try {
     const videoId = req.params.id;
-    const url = 'https://youtube.com' + videoId;
+    const url = 'https://youtube.com/watch?v=' + videoId;
 
     const info = await ytdlp(url, {
       dumpSingleJson: true,
