@@ -3,8 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "build": "curl -L https://github.com -o node_modules/yt-dlp-exec/bin/yt-dlp && chmod a+rx node_modules/yt-dlp-exec/bin/yt-dlp",
-    "start": "node index.js"
+    "start": "./node_modules/yt-dlp-exec/bin/yt-dlp -U ; node index.js"
   },
   "dependencies": {
     "express": "^4.18.2",
