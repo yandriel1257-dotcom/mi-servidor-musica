@@ -12,7 +12,7 @@ COOKIES_PATH = os.path.join(os.path.dirname(__file__), 'cookies.txt')
 def stream(video_id):
     try:
         s = chr(47)
-        url = 'https:' + s + s + 'https://youtube.com' + s + 'watch?v=' + video_id
+        url ='https://youtube.com' + s + 'watch?v=' + video_id
         ydl_opts = {
             'format': 'bestaudio/best',
             'quiet': True,
