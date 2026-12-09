@@ -12,7 +12,7 @@ app.get('/stream/:id', async (req, res) => {
   try {
     const videoId = req.params.id;
     const s = String.fromCharCode(47);
-    const url = 'https:' + s + s + 'https://youtube.com' + s + 'watch?v=' + videoId;
+    const url ='https://youtube.com' + s + 'watch?v=' + videoId;
 
     const info = await ytdlp(url, {
       dumpSingleJson: true,
