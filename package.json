@@ -8,6 +8,6 @@
   "dependencies": {
     "express": "^4.18.2",
     "cors": "^2.8.5",
-    "youtubei.js": "latest"
+    "yt-dlp-exec": "^1.0.2"
   }
 }
