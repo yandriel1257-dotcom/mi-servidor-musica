@@ -1,4 +1,4 @@
 flask
 flask-cors
---pre yt-dlp
+yt-dlp
 gunicorn
